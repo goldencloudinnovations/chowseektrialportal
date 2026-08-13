@@ -1,0 +1,334 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.0?bundle";
+
+const SUPABASE_URL = "https://ugbindlzyqaktejbxalk.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_NoOtqlUoD09Ikhmsmd3ShA_xI9IYmlJ";
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
+});
+
+const $ = (id) => document.getElementById(id);
+const views = {
+  login: $("login-view"),
+  password: $("password-view"),
+  denied: $("denied-view"),
+  portal: $("portal-view"),
+};
+let currentOffers = [];
+let currentRedemptions = [];
+let recoveringPassword = window.location.hash.includes("type=recovery") ||
+  new URLSearchParams(window.location.search).get("type") === "recovery";
+let passwordRecovery = new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery";
+
+function showOnly(name) {
+  Object.entries(views).forEach(([key, node]) => node.classList.toggle("hidden", key !== name));
+  $("sign-out").classList.toggle("hidden", name !== "portal");
+}
+
+function setNotice(message, error = false) {
+  const node = $("notice");
+  if (!message) {
+    node.classList.add("hidden");
+    node.textContent = "";
+    return;
+  }
+  node.textContent = message;
+  node.classList.remove("hidden");
+  node.classList.toggle("error", error);
+}
+
+function setBusy(button, busy, busyLabel = "Working…") {
+  if (!button.dataset.defaultLabel) button.dataset.defaultLabel = button.textContent;
+  button.disabled = busy;
+  button.textContent = busy ? busyLabel : button.dataset.defaultLabel;
+}
+
+function html(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function localDateTimeInput(date = new Date()) {
+  const offsetMs = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function toIsoOrNull(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) throw new Error("Enter a valid date and time.");
+  return d.toISOString();
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "—" : new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(d);
+}
+
+function offerStatus(offer) {
+  const now = Date.now();
+  const from = new Date(offer.valid_from).getTime();
+  const until = offer.valid_until ? new Date(offer.valid_until).getTime() : null;
+  if (!offer.active) return ["Inactive", ""];
+  if (from > now) return ["Scheduled", ""];
+  if (until && until <= now) return ["Closed", "expired"];
+  return ["Active", "active"];
+}
+
+async function isPortalAdmin() {
+  const { data, error } = await supabase.rpc("is_chowseek_portal_admin");
+  if (error) throw error;
+  return data === true;
+}
+
+async function routeAuthenticatedUser() {
+  if (recoveringPassword) {
+    showOnly("password");
+    return;
+  }
+  if (passwordRecovery) {
+    showOnly("password");
+    return;
+  }
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) {
+    showOnly("login");
+    return;
+  }
+  try {
+    if (!(await isPortalAdmin())) {
+      showOnly("denied");
+      setNotice("This account is signed in, but it is not authorized for the Chowseek trial portal.", true);
+      return;
+    }
+    showOnly("portal");
+    setNotice("");
+    await loadPortal();
+  } catch (err) {
+    showOnly("denied");
+    setNotice(`Could not verify portal access: ${err.message}`, true);
+  }
+}
+
+async function loadPortal() {
+  const [offersResult, redemptionsResult] = await Promise.all([
+    supabase
+      .from("chowseek_trial_offers")
+      .select("id,organization_name,match_type,match_value,active,valid_from,valid_until,notes,created_at,updated_at")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("chowseek_trial_redemptions")
+      .select("id,offer_id,email,trial_started_at,trial_ends_at,created_at")
+      .order("trial_started_at", { ascending: false }),
+  ]);
+  if (offersResult.error) throw offersResult.error;
+  if (redemptionsResult.error) throw redemptionsResult.error;
+  currentOffers = offersResult.data ?? [];
+  currentRedemptions = redemptionsResult.data ?? [];
+  renderPortal();
+}
+
+function renderPortal() {
+  const now = Date.now();
+  const activeOffers = currentOffers.filter((offer) => offerStatus(offer)[0] === "Active").length;
+  const activeTrials = currentRedemptions.filter((row) => new Date(row.trial_ends_at).getTime() > now).length;
+  $("stat-active-offers").textContent = activeOffers;
+  $("stat-active-trials").textContent = activeTrials;
+  $("stat-redemptions").textContent = currentRedemptions.length;
+
+  const redemptionCounts = new Map();
+  for (const row of currentRedemptions) {
+    const entry = redemptionCounts.get(row.offer_id) ?? { total: 0, active: 0 };
+    entry.total += 1;
+    if (new Date(row.trial_ends_at).getTime() > now) entry.active += 1;
+    redemptionCounts.set(row.offer_id, entry);
+  }
+
+  $("offers-empty").classList.toggle("hidden", currentOffers.length !== 0);
+  $("offers-list").innerHTML = currentOffers.map((offer) => {
+    const [status, statusClass] = offerStatus(offer);
+    const counts = redemptionCounts.get(offer.id) ?? { total: 0, active: 0 };
+    const matcher = offer.match_type === "domain" ? `@${offer.match_value}` : offer.match_value;
+    return `<article class="offer" data-offer-id="${html(offer.id)}">
+      <div>
+        <div class="offer-meta"><span class="badge ${statusClass}">${html(status)}</span><span>${offer.match_type === "domain" ? "Domain" : "Exact email"}: <strong>${html(matcher)}</strong></span><span>${counts.active} active / ${counts.total} claimed</span></div>
+        <h3>${html(offer.organization_name)}</h3>
+        <div class="offer-meta"><span>From ${html(formatDate(offer.valid_from))}</span><span>New claims end ${html(formatDate(offer.valid_until))}</span></div>
+        ${offer.notes ? `<p class="offer-note">${html(offer.notes)}</p>` : ""}
+      </div>
+      <div class="actions">
+        <button class="secondary toggle-offer" type="button" data-id="${html(offer.id)}" data-active="${offer.active}">${offer.active ? "Pause" : "Activate"}</button>
+        <button class="danger delete-offer" type="button" data-id="${html(offer.id)}" ${counts.total ? 'disabled title="Offers with redemptions are retained for audit history"' : ''}>Delete</button>
+      </div>
+    </article>`;
+  }).join("");
+
+  const offerNames = new Map(currentOffers.map((offer) => [offer.id, offer.organization_name]));
+  $("redemptions-empty").classList.toggle("hidden", currentRedemptions.length !== 0);
+  $("redemptions-table").classList.toggle("hidden", currentRedemptions.length === 0);
+  $("redemptions-body").innerHTML = currentRedemptions.map((row) => {
+    const active = new Date(row.trial_ends_at).getTime() > now;
+    return `<tr><td>${html(row.email)}</td><td>${html(offerNames.get(row.offer_id) ?? "Unknown offer")}</td><td>${html(formatDate(row.trial_started_at))}</td><td>${html(formatDate(row.trial_ends_at))}</td><td><span class="badge ${active ? "active" : "expired"}">${active ? "Active" : "Ended"}</span></td></tr>`;
+  }).join("");
+}
+
+$("match-type").addEventListener("change", () => {
+  const exact = $("match-type").value === "exact_email";
+  $("match-label").textContent = exact ? "Exact email address" : "Email domain";
+  $("match-value").placeholder = exact ? "reporter@school.edu" : "school.edu";
+  $("match-value").type = exact ? "email" : "text";
+});
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setNotice("");
+  const button = $("login-submit");
+  setBusy(button, true, "Signing in…");
+  const email = $("login-email").value.trim();
+  const password = $("login-password").value;
+  try {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    await routeAuthenticatedUser();
+  } catch (err) {
+    setNotice(err.message || "Sign-in failed.", true);
+  } finally {
+    setBusy(button, false);
+  }
+});
+
+$("forgot-password").addEventListener("click", async () => {
+  const email = $("login-email").value.trim();
+  if (!email) {
+    setNotice("Enter the admin email first, then request a password reset.", true);
+    return;
+  }
+  try {
+    const redirectTo = new URL("./", window.location.href).href;
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) throw error;
+    setNotice("If that account exists, Supabase sent a password-reset link. The deployed portal URL must be in Supabase Auth Redirect URLs.");
+  } catch (err) {
+    setNotice(err.message || "Could not request a password reset.", true);
+  }
+});
+
+$("password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const password = $("new-password").value;
+  try {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+    passwordRecovery = false;
+    history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    recoveringPassword = false;
+    history.replaceState(null, "", new URL("./", window.location.href).pathname);
+    setNotice("Password updated.");
+    await routeAuthenticatedUser();
+  } catch (err) {
+    setNotice(err.message || "Could not update the password.", true);
+  }
+});
+
+$("offer-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("create-offer");
+  setBusy(button, true, "Creating…");
+  setNotice("");
+  try {
+    let matchValue = $("match-value").value.trim().toLowerCase();
+    if ($("match-type").value === "domain") matchValue = matchValue.replace(/^@+/, "");
+    const payload = {
+      organization_name: $("organization-name").value.trim(),
+      match_type: $("match-type").value,
+      match_value: matchValue,
+      active: $("active").checked,
+      valid_from: toIsoOrNull($("valid-from").value),
+      valid_until: toIsoOrNull($("valid-until").value),
+      notes: $("notes").value.trim() || null,
+    };
+    const { error } = await supabase.from("chowseek_trial_offers").insert(payload);
+    if (error) throw error;
+    $("offer-form").reset();
+    $("active").checked = true;
+    $("valid-from").value = localDateTimeInput();
+    $("match-type").dispatchEvent(new Event("change"));
+    setNotice("Approval created. Matching verified accounts will receive one month when they next sign in/use Chowseek.");
+    await loadPortal();
+  } catch (err) {
+    const duplicate = err.code === "23505";
+    setNotice(duplicate ? "That domain or exact email already has an approval. Reactivate the existing approval instead." : (err.message || "Could not create approval."), true);
+  } finally {
+    setBusy(button, false);
+  }
+});
+
+$("offers-list").addEventListener("click", async (event) => {
+  const toggle = event.target.closest(".toggle-offer");
+  const del = event.target.closest(".delete-offer");
+  if (!toggle && !del) return;
+  setNotice("");
+  try {
+    if (toggle) {
+      toggle.disabled = true;
+      const id = toggle.dataset.id;
+      const next = toggle.dataset.active !== "true";
+      const { error } = await supabase.from("chowseek_trial_offers").update({ active: next }).eq("id", id);
+      if (error) throw error;
+      setNotice(next ? "Approval activated." : "Approval paused. Existing trials are unchanged.");
+    } else if (del) {
+      const id = del.dataset.id;
+      if (!window.confirm("Delete this unused approval?")) return;
+      del.disabled = true;
+      const { error } = await supabase.from("chowseek_trial_offers").delete().eq("id", id);
+      if (error) throw error;
+      setNotice("Approval deleted.");
+    }
+    await loadPortal();
+  } catch (err) {
+    setNotice(err.message || "Could not update approval.", true);
+    await loadPortal();
+  }
+});
+
+$("refresh").addEventListener("click", async () => {
+  try {
+    await loadPortal();
+    setNotice("Portal data refreshed.");
+  } catch (err) {
+    setNotice(err.message || "Refresh failed.", true);
+  }
+});
+
+async function signOut() {
+  await supabase.auth.signOut();
+  currentOffers = [];
+  currentRedemptions = [];
+  showOnly("login");
+  setNotice("");
+}
+$("sign-out").addEventListener("click", signOut);
+$("denied-sign-out").addEventListener("click", signOut);
+
+supabase.auth.onAuthStateChange(async (event) => {
+  if (event === "PASSWORD_RECOVERY") {
+    passwordRecovery = true;
+    showOnly("password");
+    setNotice("Choose a new admin password.");
+  }
+});
+
+$("valid-from").value = localDateTimeInput();
+await routeAuthenticatedUser();

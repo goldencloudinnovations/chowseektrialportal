@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="same-origin" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://esm.sh; connect-src 'self' https://ugbindlzyqaktejbxalk.supabase.co https://esm.sh; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" />
+    <title>Chowseek Trial Portal</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="brand-row" aria-label="Chowseek admin portal">
+        <div>
+          <p class="eyebrow">CHOWSEEK</p>
+          <h1>Organization trial portal</h1>
+          <p class="lede">Approve a verified email domain or one exact email for a one-month Chowseek trial.</p>
+        </div>
+        <button id="sign-out" class="secondary hidden" type="button">Sign out</button>
+      </section>
+
+      <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
+
+      <section id="login-view" class="card auth-card">
+        <h2>Admin sign in</h2>
+        <p>Use a Supabase account that has been explicitly added to the private Chowseek portal-admin allowlist.</p>
+        <form id="login-form" class="stack">
+          <label>Email
+            <input id="login-email" type="email" autocomplete="username" required />
+          </label>
+          <label>Password
+            <input id="login-password" type="password" autocomplete="current-password" required minlength="8" />
+          </label>
+          <button id="login-submit" type="submit">Sign in</button>
+        </form>
+        <button id="forgot-password" class="link-button" type="button">Set or reset admin password</button>
+      </section>
+
+      <section id="password-view" class="card auth-card hidden">
+        <h2>Choose a new password</h2>
+        <form id="password-form" class="stack">
+          <label>New password
+            <input id="new-password" type="password" autocomplete="new-password" required minlength="12" />
+          </label>
+          <button type="submit">Save password</button>
+        </form>
+      </section>
+
+      <section id="denied-view" class="card auth-card hidden">
+        <h2>Not authorized</h2>
+        <p>This Supabase account is valid, but it is not on the Chowseek portal-admin allowlist.</p>
+        <button id="denied-sign-out" class="secondary" type="button">Sign out</button>
+      </section>
+
+      <section id="portal-view" class="hidden">
+        <div class="grid two-col">
+          <section class="card">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">NEW APPROVAL</p>
+                <h2>Grant organization access</h2>
+              </div>
+            </div>
+            <form id="offer-form" class="stack">
+              <label>Organization
+                <input id="organization-name" type="text" maxlength="160" placeholder="Example University Daily" required />
+              </label>
+              <label>Who can claim it?
+                <select id="match-type">
+                  <option value="domain">Any verified email on a domain</option>
+                  <option value="exact_email">One exact verified email</option>
+                </select>
+              </label>
+              <label><span id="match-label">Email domain</span>
+                <input id="match-value" type="text" maxlength="320" placeholder="school.edu" required />
+              </label>
+              <div class="grid two-col compact">
+                <label>Available from
+                  <input id="valid-from" type="datetime-local" required />
+                </label>
+                <label>Stop new claims after <span class="optional">optional</span>
+                  <input id="valid-until" type="datetime-local" />
+                </label>
+              </div>
+              <label>Notes <span class="optional">optional</span>
+                <textarea id="notes" maxlength="2000" rows="4" placeholder="Press arrangement, contact, campaign details…"></textarea>
+              </label>
+              <label class="check-row">
+                <input id="active" type="checkbox" checked />
+                <span>Approval is active</span>
+              </label>
+              <p class="help">An eligible user receives one calendar month from the moment their verified account first claims the offer. Turning an approval off stops new claims; existing trials keep their original end date.</p>
+              <button id="create-offer" type="submit">Create approval</button>
+            </form>
+          </section>
+
+          <section class="card stats-card">
+            <p class="eyebrow">OVERVIEW</p>
+            <div class="stats">
+              <div><strong id="stat-active-offers">0</strong><span>active approvals</span></div>
+              <div><strong id="stat-active-trials">0</strong><span>trials running</span></div>
+              <div><strong id="stat-redemptions">0</strong><span>total claims</span></div>
+            </div>
+            <div class="security-note">
+              <strong>Static-site safe</strong>
+              <p>This page uses only the project publishable key. Supabase RLS performs the real admin authorization; no service-role key is embedded here.</p>
+            </div>
+          </section>
+        </div>
+
+        <section class="card list-card">
+          <div class="section-heading toolbar">
+            <div>
+              <p class="eyebrow">APPROVALS</p>
+              <h2>Organizations & exact-email offers</h2>
+            </div>
+            <button id="refresh" class="secondary" type="button">Refresh</button>
+          </div>
+          <div id="offers-empty" class="empty hidden">No approvals yet.</div>
+          <div id="offers-list" class="offer-list"></div>
+        </section>
+
+        <section class="card list-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CLAIMS</p>
+              <h2>Trial redemptions</h2>
+            </div>
+          </div>
+          <div id="redemptions-empty" class="empty hidden">No one has claimed a trial yet.</div>
+          <div class="table-wrap">
+            <table id="redemptions-table" class="hidden">
+              <thead><tr><th>Email</th><th>Organization</th><th>Started</th><th>Ends</th><th>Status</th></tr></thead>
+              <tbody id="redemptions-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
