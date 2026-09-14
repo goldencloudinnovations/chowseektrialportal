@@ -316,8 +316,9 @@ async function signOut() {
   await supabase.auth.signOut();
   currentOffers = [];
   currentRedemptions = [];
-  showOnly("login");
-  setNotice("");
+  $("login-password").value = "";
+  $("new-password").value = "";
+  window.location.reload();
 }
 $("sign-out").addEventListener("click", signOut);
 $("denied-sign-out").addEventListener("click", signOut);
