@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.0?bundle";
 
-const SUPABASE_URL = "https://ugbindlzyqaktejbxalk.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_NoOtqlUoD09Ikhmsmd3ShA_xI9IYmlJ";
+const SUPABASE_URL = "https://api.chowseek.com";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_nWKfjnHjSSW6-Jj_zX8ADd_NFoOf6Zt";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -20,9 +20,8 @@ const views = {
 };
 let currentOffers = [];
 let currentRedemptions = [];
-let recoveringPassword = window.location.hash.includes("type=recovery") ||
+let passwordRecovery = new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery" ||
   new URLSearchParams(window.location.search).get("type") === "recovery";
-let passwordRecovery = new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery";
 
 function showOnly(name) {
   Object.entries(views).forEach(([key, node]) => node.classList.toggle("hidden", key !== name));
@@ -94,10 +93,6 @@ async function isPortalAdmin() {
 }
 
 async function routeAuthenticatedUser() {
-  if (recoveringPassword) {
-    showOnly("password");
-    return;
-  }
   if (passwordRecovery) {
     showOnly("password");
     return;
@@ -232,8 +227,6 @@ $("password-form").addEventListener("submit", async (event) => {
     const { error } = await supabase.auth.updateUser({ password });
     if (error) throw error;
     passwordRecovery = false;
-    history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    recoveringPassword = false;
     history.replaceState(null, "", new URL("./", window.location.href).pathname);
     setNotice("Password updated.");
     await routeAuthenticatedUser();
