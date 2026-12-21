@@ -149,6 +149,15 @@
                       <input id="valid-until" type="datetime-local" />
                     </label>
                   </div>
+                  <label class="check-row">
+                    <input id="limit-redemptions" type="checkbox" checked />
+                    <span>Limit number of people who can redeem</span>
+                  </label>
+                  <label id="max-redemptions-field" class="field">
+                    <span>Maximum redemptions</span>
+                    <input id="max-redemptions" type="number" min="1" step="1" value="1" required />
+                  </label>
+                  <p class="help-text">Defaults to 1 person. Uncheck the limit above to allow unlimited redemptions for the month from different verified emails on the domain.</p>
                   <label class="field">
                     <span>Notes <small class="optional">optional</small></span>
                     <textarea id="notes" maxlength="2000" rows="3" placeholder="Press arrangement, contact, campaign details…"></textarea>

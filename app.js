@@ -76,13 +76,20 @@ function formatDate(value) {
   }).format(d);
 }
 
-function offerStatus(offer) {
+function offerStatus(offer, claimedCount = 0) {
   const now = Date.now();
   const from = new Date(offer.valid_from).getTime();
   const until = offer.valid_until ? new Date(offer.valid_until).getTime() : null;
   if (!offer.active) return ["Inactive", ""];
   if (from > now) return ["Scheduled", ""];
   if (until && until <= now) return ["Closed", "expired"];
+  if (
+    offer.max_redemptions !== null &&
+    offer.max_redemptions !== undefined &&
+    claimedCount >= offer.max_redemptions
+  ) {
+    return ["Limit reached", "expired"];
+  }
   return ["Active", "active"];
 }
 
@@ -121,7 +128,7 @@ async function loadPortal() {
   const [offersResult, redemptionsResult] = await Promise.all([
     supabase
       .from("chowseek_trial_offers")
-      .select("id,organization_name,match_type,match_value,active,valid_from,valid_until,notes,created_at,updated_at")
+      .select("id,organization_name,match_type,match_value,active,valid_from,valid_until,max_redemptions,notes,created_at,updated_at")
       .order("created_at", { ascending: false }),
     supabase
       .from("chowseek_trial_redemptions")
@@ -137,12 +144,6 @@ async function loadPortal() {
 
 function renderPortal() {
   const now = Date.now();
-  const activeOffers = currentOffers.filter((offer) => offerStatus(offer)[0] === "Active").length;
-  const activeTrials = currentRedemptions.filter((row) => new Date(row.trial_ends_at).getTime() > now).length;
-  $("stat-active-offers").textContent = activeOffers;
-  $("stat-active-trials").textContent = activeTrials;
-  $("stat-redemptions").textContent = currentRedemptions.length;
-
   const redemptionCounts = new Map();
   for (const row of currentRedemptions) {
     const entry = redemptionCounts.get(row.offer_id) ?? { total: 0, active: 0 };
@@ -151,21 +152,34 @@ function renderPortal() {
     redemptionCounts.set(row.offer_id, entry);
   }
 
+  const activeOffers = currentOffers.filter((offer) => {
+    const counts = redemptionCounts.get(offer.id) ?? { total: 0, active: 0 };
+    return offerStatus(offer, counts.total)[0] === "Active";
+  }).length;
+  const activeTrials = currentRedemptions.filter((row) => new Date(row.trial_ends_at).getTime() > now).length;
+  $("stat-active-offers").textContent = activeOffers;
+  $("stat-active-trials").textContent = activeTrials;
+  $("stat-redemptions").textContent = currentRedemptions.length;
+
   $("offers-empty").classList.toggle("hidden", currentOffers.length !== 0);
   $("offers-list").innerHTML = currentOffers.map((offer) => {
-    const [status, statusClass] = offerStatus(offer);
     const counts = redemptionCounts.get(offer.id) ?? { total: 0, active: 0 };
+    const [status, statusClass] = offerStatus(offer, counts.total);
     const matcher = offer.match_type === "domain" ? `@${offer.match_value}` : offer.match_value;
+    const limitLabel = offer.max_redemptions === null || offer.max_redemptions === undefined
+      ? "Unlimited"
+      : `Limit: ${counts.total}/${offer.max_redemptions}`;
     return `<article class="offer" data-offer-id="${html(offer.id)}">
       <div>
-        <div class="offer-meta"><span class="badge ${statusClass}">${html(status)}</span><span>${offer.match_type === "domain" ? "Domain" : "Exact email"}: <strong>${html(matcher)}</strong></span><span>${counts.active} active / ${counts.total} claimed</span></div>
+        <div class="offer-meta"><span class="badge ${statusClass}">${html(status)}</span><span>${offer.match_type === "domain" ? "Domain" : "Exact email"}: <strong>${html(matcher)}</strong></span><span>${counts.active} active / ${counts.total} claimed (${html(limitLabel)})</span></div>
         <h3>${html(offer.organization_name)}</h3>
         <div class="offer-meta"><span>From ${html(formatDate(offer.valid_from))}</span><span>New claims end ${html(formatDate(offer.valid_until))}</span></div>
         ${offer.notes ? `<p class="offer-note">${html(offer.notes)}</p>` : ""}
       </div>
       <div class="actions">
+        <button class="secondary edit-limit" type="button" data-id="${html(offer.id)}" data-limit="${offer.max_redemptions ?? ""}">Edit limit</button>
         <button class="secondary toggle-offer" type="button" data-id="${html(offer.id)}" data-active="${offer.active}">${offer.active ? "Pause" : "Activate"}</button>
-        <button class="danger delete-offer" type="button" data-id="${html(offer.id)}" ${counts.total ? 'disabled title="Offers with redemptions are retained for audit history"' : ''}>Delete</button>
+        <button class="danger delete-offer" type="button" data-id="${html(offer.id)}" ${counts.total ? 'disabled title="Offers with redemptions are retained for audit history"' : ""}>Delete</button>
       </div>
     </article>`;
   }).join("");
@@ -185,6 +199,18 @@ $("match-type").addEventListener("change", () => {
   $("match-value").placeholder = exact ? "reporter@school.edu" : "school.edu";
   $("match-value").type = exact ? "email" : "text";
 });
+
+function syncRedemptionLimitInput() {
+  const limited = $("limit-redemptions").checked;
+  const input = $("max-redemptions");
+  input.disabled = !limited;
+  input.required = limited;
+  $("max-redemptions-field").classList.toggle("hidden", !limited);
+  if (limited && (!input.value || Number.parseInt(input.value, 10) < 1)) {
+    input.value = "1";
+  }
+}
+$("limit-redemptions").addEventListener("change", syncRedemptionLimitInput);
 
 $("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -243,6 +269,14 @@ $("offer-form").addEventListener("submit", async (event) => {
   try {
     let matchValue = $("match-value").value.trim().toLowerCase();
     if ($("match-type").value === "domain") matchValue = matchValue.replace(/^@+/, "");
+    let maxRedemptions = null;
+    if ($("limit-redemptions").checked) {
+      const parsed = Number.parseInt($("max-redemptions").value, 10);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        throw new Error("Maximum redemptions must be a whole number of at least 1.");
+      }
+      maxRedemptions = parsed;
+    }
     const payload = {
       organization_name: $("organization-name").value.trim(),
       match_type: $("match-type").value,
@@ -250,12 +284,16 @@ $("offer-form").addEventListener("submit", async (event) => {
       active: $("active").checked,
       valid_from: toIsoOrNull($("valid-from").value),
       valid_until: toIsoOrNull($("valid-until").value),
+      max_redemptions: maxRedemptions,
       notes: $("notes").value.trim() || null,
     };
     const { error } = await supabase.from("chowseek_trial_offers").insert(payload);
     if (error) throw error;
     $("offer-form").reset();
     $("active").checked = true;
+    $("limit-redemptions").checked = true;
+    $("max-redemptions").value = "1";
+    syncRedemptionLimitInput();
     $("valid-from").value = localDateTimeInput();
     $("match-type").dispatchEvent(new Event("change"));
     setNotice("Approval created. Matching verified accounts will receive one month when they next sign in/use Chowseek.");
@@ -269,12 +307,35 @@ $("offer-form").addEventListener("submit", async (event) => {
 });
 
 $("offers-list").addEventListener("click", async (event) => {
+  const editLimit = event.target.closest(".edit-limit");
   const toggle = event.target.closest(".toggle-offer");
   const del = event.target.closest(".delete-offer");
-  if (!toggle && !del) return;
+  if (!editLimit && !toggle && !del) return;
   setNotice("");
   try {
-    if (toggle) {
+    if (editLimit) {
+      const id = editLimit.dataset.id;
+      const current = editLimit.dataset.limit || "";
+      const raw = window.prompt(
+        "Enter maximum redemptions (whole number >= 1), or leave blank for unlimited:",
+        current,
+      );
+      if (raw === null) return;
+      const trimmed = raw.trim();
+      let nextLimit = null;
+      if (trimmed !== "") {
+        const parsed = Number.parseInt(trimmed, 10);
+        if (!Number.isInteger(parsed) || parsed < 1) {
+          setNotice("Maximum redemptions must be a whole number >= 1, or blank for unlimited.", true);
+          return;
+        }
+        nextLimit = parsed;
+      }
+      editLimit.disabled = true;
+      const { error } = await supabase.from("chowseek_trial_offers").update({ max_redemptions: nextLimit }).eq("id", id);
+      if (error) throw error;
+      setNotice(nextLimit === null ? "Redemption limit disabled (unlimited)." : `Redemption limit updated to ${nextLimit}.`);
+    } else if (toggle) {
       toggle.disabled = true;
       const id = toggle.dataset.id;
       const next = toggle.dataset.active !== "true";
@@ -325,4 +386,5 @@ supabase.auth.onAuthStateChange(async (event) => {
 });
 
 $("valid-from").value = localDateTimeInput();
+syncRedemptionLimitInput();
 await routeAuthenticatedUser();
