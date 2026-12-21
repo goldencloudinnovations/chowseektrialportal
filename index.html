@@ -4,150 +4,197 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#F6F4EE" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#11130F" media="(prefers-color-scheme: dark)" />
     <meta name="referrer" content="same-origin" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://esm.sh; connect-src 'self' https://api.chowseek.com https://esm.sh; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" />
-    <title>Chowseek Trial Portal</title>
+    <title>Chowseek Trial Portal (Admin)</title>
     <link rel="icon" type="image/svg+xml" href="./chowseek-logo.svg" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <main class="shell">
-      <header class="topbar" aria-label="Chowseek admin portal">
-        <a class="brand" href="./"><img class="brand-logo" src="./chowseek-logo.svg" alt="" width="34" height="34" /><span>Chowseek</span></a>
-        <div class="topbar-actions">
-          <span class="muted">Trial Portal</span>
-          <button id="sign-out" class="secondary hidden" type="button">Sign out</button>
+    <div class="app-root">
+      <div class="notice-wrap">
+        <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
+      </div>
+
+      <!-- Admin Sign In -->
+      <section id="login-view" class="auth-page">
+        <div class="panel auth-panel">
+          <div class="auth-brand">
+            <img class="brand-logo" src="./chowseek-logo.svg" alt="" width="28" height="28" />
+            <span>Chowseek</span>
+            <span class="admin-pill">Admin Only</span>
+          </div>
+          <h1>Trial Portal Sign In</h1>
+          <p class="panel-desc">Restricted to accounts on the private Chowseek portal-admin allowlist. Regular users cannot sign in here.</p>
+          <form id="login-form" class="form-stack">
+            <label class="field">
+              <span>Admin email</span>
+              <input id="login-email" type="email" autocomplete="username" required />
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input id="login-password" type="password" autocomplete="current-password" required minlength="8" />
+            </label>
+            <button id="login-submit" class="button button-primary full" type="submit">Sign in</button>
+          </form>
+          <button id="forgot-password" class="link-btn" type="button">Set or reset admin password</button>
         </div>
-      </header>
+      </section>
 
-      <section class="hero-row">
-        <div>
-          <p class="eyebrow">CHOWSEEK ADMIN</p>
-          <h1>Organization trial portal</h1>
-          <p class="lede">Approve a verified email domain or one exact email for a one-month Chowseek trial.</p>
+      <!-- Password Recovery -->
+      <section id="password-view" class="auth-page hidden">
+        <div class="panel auth-panel">
+          <h1>Choose a new password</h1>
+          <form id="password-form" class="form-stack">
+            <label class="field">
+              <span>New password (12+ characters)</span>
+              <input id="new-password" type="password" autocomplete="new-password" required minlength="12" />
+            </label>
+            <button class="button button-primary full" type="submit">Save password</button>
+          </form>
         </div>
       </section>
 
-      <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
-
-      <section id="login-view" class="card auth-card">
-        <h2>Admin sign in</h2>
-        <p>Use a Supabase account that has been explicitly added to the private Chowseek portal-admin allowlist.</p>
-        <form id="login-form" class="stack">
-          <label>Email
-            <input id="login-email" type="email" autocomplete="username" required />
-          </label>
-          <label>Password
-            <input id="login-password" type="password" autocomplete="current-password" required minlength="8" />
-          </label>
-          <button id="login-submit" type="submit">Sign in</button>
-        </form>
-        <button id="forgot-password" class="link-button" type="button">Set or reset admin password</button>
+      <!-- Denied -->
+      <section id="denied-view" class="auth-page hidden">
+        <div class="panel auth-panel">
+          <h1>Not authorized</h1>
+          <p class="panel-desc">This account is valid, but it is not on the Chowseek portal-admin allowlist.</p>
+          <button id="denied-sign-out" class="button button-secondary" type="button">Sign out</button>
+        </div>
       </section>
 
-      <section id="password-view" class="card auth-card hidden">
-        <h2>Choose a new password</h2>
-        <form id="password-form" class="stack">
-          <label>New password
-            <input id="new-password" type="password" autocomplete="new-password" required minlength="12" />
-          </label>
-          <button type="submit">Save password</button>
-        </form>
-      </section>
+      <!-- Main Admin Dashboard -->
+      <section id="portal-view" class="dashboard hidden">
+        <aside class="sidebar" aria-label="Trial portal navigation">
+          <div class="sidebar-brand">
+            <a class="brand" href="./">
+              <img class="brand-logo" src="./chowseek-logo.svg" alt="" width="28" height="28" />
+              <span>Chowseek</span>
+            </a>
+            <span class="admin-pill">Admin Only · Trials</span>
+          </div>
 
-      <section id="denied-view" class="card auth-card hidden">
-        <h2>Not authorized</h2>
-        <p>This Supabase account is valid, but it is not on the Chowseek portal-admin allowlist.</p>
-        <button id="denied-sign-out" class="secondary" type="button">Sign out</button>
-      </section>
+          <nav class="sidebar-nav" aria-label="Dashboard sections">
+            <p class="nav-group-label">Trial Management</p>
+            <a class="nav-item" href="#section-create">Grant Trial Access</a>
+            <a class="nav-item" href="#section-approvals">Approvals</a>
+            <a class="nav-item" href="#section-redemptions">Redemptions Log</a>
+          </nav>
 
-      <section id="portal-view" class="hidden">
-        <div class="grid two-col">
-          <section class="card">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">NEW APPROVAL</p>
+          <div class="sidebar-footer">
+            <p class="sidebar-note">This entire portal is internal admin-only (protected by Supabase RLS).</p>
+            <button id="sign-out" class="button button-secondary full hidden" type="button">Sign out</button>
+          </div>
+        </aside>
+
+        <div class="workspace">
+          <header class="workspace-header">
+            <div>
+              <div class="title-row">
+                <h1>Organization Trial Portal</h1>
+                <span class="admin-pill">Admin Only</span>
+              </div>
+              <p class="workspace-sub">Approve an email domain (e.g. <code>school.edu</code>) or a single email for a 1-month Chowseek trial.</p>
+            </div>
+            <button id="refresh" class="button button-secondary" type="button">Refresh</button>
+          </header>
+
+          <main class="workspace-body">
+            <div class="kpi-strip">
+              <div class="kpi-box">
+                <span class="kpi-label">Active approvals</span>
+                <strong id="stat-active-offers" class="kpi-value">0</strong>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-label">Trials running</span>
+                <strong id="stat-active-trials" class="kpi-value">0</strong>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-label">Total claims</span>
+                <strong id="stat-redemptions" class="kpi-value">0</strong>
+              </div>
+            </div>
+
+            <div class="split-grid">
+              <section id="section-create" class="panel">
                 <h2>Grant organization access</h2>
-              </div>
-            </div>
-            <form id="offer-form" class="stack">
-              <label>Organization
-                <input id="organization-name" type="text" maxlength="160" placeholder="Example University Daily" required />
-              </label>
-              <label>Who can claim it?
-                <select id="match-type">
-                  <option value="domain">Any verified email on a domain</option>
-                  <option value="exact_email">One exact verified email</option>
-                </select>
-              </label>
-              <label><span id="match-label">Email domain</span>
-                <input id="match-value" type="text" maxlength="320" placeholder="school.edu" required />
-              </label>
-              <div class="grid two-col compact">
-                <label>Available from
-                  <input id="valid-from" type="datetime-local" required />
-                </label>
-                <label>Stop new claims after <span class="optional">optional</span>
-                  <input id="valid-until" type="datetime-local" />
-                </label>
-              </div>
-              <label>Notes <span class="optional">optional</span>
-                <textarea id="notes" maxlength="2000" rows="4" placeholder="Press arrangement, contact, campaign details…"></textarea>
-              </label>
-              <label class="check-row">
-                <input id="active" type="checkbox" checked />
-                <span>Approval is active</span>
-              </label>
-              <p class="help">An eligible user receives one calendar month from the moment their verified account first claims the offer. Turning an approval off stops new claims; existing trials keep their original end date.</p>
-              <button id="create-offer" type="submit">Create approval</button>
-            </form>
-          </section>
+                <p class="panel-desc">Eligible verified users automatically receive 1 calendar month from their first claim (1 org trial per user).</p>
 
-          <section class="card stats-card">
-            <p class="eyebrow">OVERVIEW</p>
-            <div class="stats">
-              <div><strong id="stat-active-offers">0</strong><span>active approvals</span></div>
-              <div><strong id="stat-active-trials">0</strong><span>trials running</span></div>
-              <div><strong id="stat-redemptions">0</strong><span>total claims</span></div>
-            </div>
-            <div class="security-note">
-              <strong>Static-site safe</strong>
-              <p>This page uses only the project publishable key. Supabase RLS performs the real admin authorization; no service-role key is embedded here.</p>
-            </div>
-          </section>
-        </div>
+                <form id="offer-form" class="form-stack">
+                  <label class="field">
+                    <span>Organization name</span>
+                    <input id="organization-name" type="text" maxlength="160" placeholder="Example University Daily" required />
+                  </label>
+                  <label class="field">
+                    <span>Match rule</span>
+                    <select id="match-type">
+                      <option value="domain">Any verified email on a domain</option>
+                      <option value="exact_email">One exact verified email</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span id="match-label">Email domain</span>
+                    <input id="match-value" type="text" maxlength="320" placeholder="school.edu" required />
+                  </label>
+                  <div class="field-row">
+                    <label class="field">
+                      <span>Available from</span>
+                      <input id="valid-from" type="datetime-local" required />
+                    </label>
+                    <label class="field">
+                      <span>Stop new claims after <small class="optional">optional</small></span>
+                      <input id="valid-until" type="datetime-local" />
+                    </label>
+                  </div>
+                  <label class="field">
+                    <span>Notes <small class="optional">optional</small></span>
+                    <textarea id="notes" maxlength="2000" rows="3" placeholder="Press arrangement, contact, campaign details…"></textarea>
+                  </label>
+                  <label class="check-row">
+                    <input id="active" type="checkbox" checked />
+                    <span>Approval is active</span>
+                  </label>
+                  <p class="help-text">Pausing an approval stops new claims without shortening already-started trials.</p>
+                  <div>
+                    <button id="create-offer" class="button button-primary" type="submit">Create approval</button>
+                  </div>
+                </form>
+              </section>
 
-        <section class="card list-card">
-          <div class="section-heading toolbar">
-            <div>
-              <p class="eyebrow">APPROVALS</p>
-              <h2>Organizations & exact-email offers</h2>
+              <section id="section-approvals" class="panel">
+                <h2>Approvals</h2>
+                <p class="panel-desc">Approved domains and exact-email trial offers.</p>
+                <div id="offers-empty" class="empty hidden">No approvals yet.</div>
+                <div id="offers-list" class="item-list"></div>
+              </section>
             </div>
-            <button id="refresh" class="secondary" type="button">Refresh</button>
-          </div>
-          <div id="offers-empty" class="empty hidden">No approvals yet.</div>
-          <div id="offers-list" class="offer-list"></div>
-        </section>
 
-        <section class="card list-card">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">CLAIMS</p>
+            <section id="section-redemptions" class="panel">
               <h2>Trial redemptions</h2>
-            </div>
-          </div>
-          <div id="redemptions-empty" class="empty hidden">No one has claimed a trial yet.</div>
-          <div class="table-wrap">
-            <table id="redemptions-table" class="hidden">
-              <thead><tr><th>Email</th><th>Organization</th><th>Started</th><th>Ends</th><th>Status</th></tr></thead>
-              <tbody id="redemptions-body"></tbody>
-            </table>
-          </div>
-        </section>
+              <p class="panel-desc">Verified accounts that have claimed an organization trial.</p>
+              <div id="redemptions-empty" class="empty hidden">No one has claimed a trial yet.</div>
+              <div class="table-wrap">
+                <table id="redemptions-table" class="hidden">
+                  <thead>
+                    <tr>
+                      <th>Email</th>
+                      <th>Organization</th>
+                      <th>Started</th>
+                      <th>Ends</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="redemptions-body"></tbody>
+                </table>
+              </div>
+            </section>
+          </main>
+        </div>
       </section>
-    </main>
+    </div>
     <script type="module" src="./app.js"></script>
   </body>
 </html>
