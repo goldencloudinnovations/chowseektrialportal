@@ -97,7 +97,7 @@
                 <h1>Organization Trial Portal</h1>
                 <span class="admin-pill">Admin Only</span>
               </div>
-              <p class="workspace-sub">Approve an email domain (e.g. <code>school.edu</code>) or a single email for a 1-month Chowseek trial.</p>
+              <p class="workspace-sub">Approve a single email or an email domain (e.g. <code>school.edu</code>) for a 1-week or 1-month Chowseek trial.</p>
             </div>
             <button id="refresh" class="button button-secondary" type="button">Refresh</button>
           </header>
@@ -120,24 +120,35 @@
 
             <div class="split-grid">
               <section id="section-create" class="panel">
-                <h2>Grant organization access</h2>
-                <p class="panel-desc">Eligible verified users automatically receive 1 calendar month from their first claim (1 org trial per user).</p>
+                <h2>Grant trial access</h2>
+                <p class="panel-desc">Eligible verified users automatically receive a 1-week or 1-month Chowseek trial from their first claim (1 trial per user).</p>
 
                 <form id="offer-form" class="form-stack">
                   <label class="field">
-                    <span>Organization name</span>
-                    <input id="organization-name" type="text" maxlength="160" placeholder="Example University Daily" required />
+                    <span>Organization or label</span>
+                    <input id="organization-name" type="text" maxlength="160" placeholder="Beta tester / Example University" required />
                   </label>
                   <label class="field">
                     <span>Match rule</span>
                     <select id="match-type">
+                      <option value="exact_email" selected>One exact verified email</option>
                       <option value="domain">Any verified email on a domain</option>
-                      <option value="exact_email">One exact verified email</option>
                     </select>
                   </label>
                   <label class="field">
-                    <span id="match-label">Email domain</span>
-                    <input id="match-value" type="text" maxlength="320" placeholder="school.edu" required />
+                    <span id="match-label">Exact email address</span>
+                    <input id="match-value" type="email" maxlength="320" placeholder="tester@example.com" required />
+                  </label>
+                  <label class="field">
+                    <span>Trial duration</span>
+                    <select id="duration">
+                      <option value="1_week">1 week</option>
+                      <option value="1_month" selected>1 month</option>
+                    </select>
+                  </label>
+                  <label class="check-row">
+                    <input id="is-beta-tester" type="checkbox" />
+                    <span>Beta tester <small class="optional">(shows Beta tester badge in Account)</small></span>
                   </label>
                   <div class="field-row">
                     <label class="field">
@@ -157,10 +168,10 @@
                     <span>Maximum redemptions</span>
                     <input id="max-redemptions" type="number" min="1" step="1" value="1" required />
                   </label>
-                  <p class="help-text">Defaults to 1 person. Uncheck the limit above to allow unlimited redemptions for the month from different verified emails on the domain.</p>
+                  <p class="help-text">Defaults to 1 redemption for one specific email. Uncheck the limit above to allow unlimited redemptions from different verified emails on a domain.</p>
                   <label class="field">
                     <span>Notes <small class="optional">optional</small></span>
-                    <textarea id="notes" maxlength="2000" rows="3" placeholder="Press arrangement, contact, campaign details…"></textarea>
+                    <textarea id="notes" maxlength="2000" rows="3" placeholder="Beta tester, press arrangement, contact, campaign details…"></textarea>
                   </label>
                   <label class="check-row">
                     <input id="active" type="checkbox" checked />

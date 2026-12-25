@@ -128,7 +128,7 @@ async function loadPortal() {
   const [offersResult, redemptionsResult] = await Promise.all([
     supabase
       .from("chowseek_trial_offers")
-      .select("id,organization_name,match_type,match_value,active,valid_from,valid_until,max_redemptions,notes,created_at,updated_at")
+      .select("id,organization_name,match_type,match_value,duration,is_beta_tester,active,valid_from,valid_until,max_redemptions,notes,created_at,updated_at")
       .order("created_at", { ascending: false }),
     supabase
       .from("chowseek_trial_redemptions")
@@ -166,12 +166,14 @@ function renderPortal() {
     const counts = redemptionCounts.get(offer.id) ?? { total: 0, active: 0 };
     const [status, statusClass] = offerStatus(offer, counts.total);
     const matcher = offer.match_type === "domain" ? `@${offer.match_value}` : offer.match_value;
+    const durationLabel = offer.duration === "1_week" ? "1 week" : "1 month";
+    const betaBadge = offer.is_beta_tester ? `<span class="badge active">Beta tester</span>` : "";
     const limitLabel = offer.max_redemptions === null || offer.max_redemptions === undefined
       ? "Unlimited"
       : `Limit: ${counts.total}/${offer.max_redemptions}`;
     return `<article class="offer" data-offer-id="${html(offer.id)}">
       <div>
-        <div class="offer-meta"><span class="badge ${statusClass}">${html(status)}</span><span>${offer.match_type === "domain" ? "Domain" : "Exact email"}: <strong>${html(matcher)}</strong></span><span>${counts.active} active / ${counts.total} claimed (${html(limitLabel)})</span></div>
+        <div class="offer-meta"><span class="badge ${statusClass}">${html(status)}</span>${betaBadge}<span>${html(durationLabel)}</span><span>${offer.match_type === "domain" ? "Domain" : "Exact email"}: <strong>${html(matcher)}</strong></span><span>${counts.active} active / ${counts.total} claimed (${html(limitLabel)})</span></div>
         <h3>${html(offer.organization_name)}</h3>
         <div class="offer-meta"><span>From ${html(formatDate(offer.valid_from))}</span><span>New claims end ${html(formatDate(offer.valid_until))}</span></div>
         ${offer.notes ? `<p class="offer-note">${html(offer.notes)}</p>` : ""}
@@ -184,12 +186,15 @@ function renderPortal() {
     </article>`;
   }).join("");
 
-  const offerNames = new Map(currentOffers.map((offer) => [offer.id, offer.organization_name]));
+  const offersById = new Map(currentOffers.map((offer) => [offer.id, offer]));
   $("redemptions-empty").classList.toggle("hidden", currentRedemptions.length !== 0);
   $("redemptions-table").classList.toggle("hidden", currentRedemptions.length === 0);
   $("redemptions-body").innerHTML = currentRedemptions.map((row) => {
     const active = new Date(row.trial_ends_at).getTime() > now;
-    return `<tr><td>${html(row.email)}</td><td>${html(offerNames.get(row.offer_id) ?? "Unknown offer")}</td><td>${html(formatDate(row.trial_started_at))}</td><td>${html(formatDate(row.trial_ends_at))}</td><td><span class="badge ${active ? "active" : "expired"}">${active ? "Active" : "Ended"}</span></td></tr>`;
+    const offer = offersById.get(row.offer_id);
+    const orgLabel = offer ? offer.organization_name : "Unknown offer";
+    const betaTag = offer?.is_beta_tester ? ` <span class="badge active">Beta tester</span>` : "";
+    return `<tr><td>${html(row.email)}</td><td>${html(orgLabel)}${betaTag}</td><td>${html(formatDate(row.trial_started_at))}</td><td>${html(formatDate(row.trial_ends_at))}</td><td><span class="badge ${active ? "active" : "expired"}">${active ? "Active" : "Ended"}</span></td></tr>`;
   }).join("");
 }
 
@@ -277,10 +282,13 @@ $("offer-form").addEventListener("submit", async (event) => {
       }
       maxRedemptions = parsed;
     }
+    const duration = $("duration").value === "1_week" ? "1_week" : "1_month";
     const payload = {
       organization_name: $("organization-name").value.trim(),
       match_type: $("match-type").value,
       match_value: matchValue,
+      duration,
+      is_beta_tester: $("is-beta-tester").checked,
       active: $("active").checked,
       valid_from: toIsoOrNull($("valid-from").value),
       valid_until: toIsoOrNull($("valid-until").value),
@@ -290,13 +298,17 @@ $("offer-form").addEventListener("submit", async (event) => {
     const { error } = await supabase.from("chowseek_trial_offers").insert(payload);
     if (error) throw error;
     $("offer-form").reset();
+    $("match-type").value = "exact_email";
+    $("duration").value = "1_month";
+    $("is-beta-tester").checked = false;
     $("active").checked = true;
     $("limit-redemptions").checked = true;
     $("max-redemptions").value = "1";
     syncRedemptionLimitInput();
     $("valid-from").value = localDateTimeInput();
     $("match-type").dispatchEvent(new Event("change"));
-    setNotice("Approval created. Matching verified accounts will receive one month when they next sign in/use Chowseek.");
+    const durationText = duration === "1_week" ? "one week" : "one month";
+    setNotice(`Approval created. Matching verified accounts will receive ${durationText} when they next sign in/use Chowseek.`);
     await loadPortal();
   } catch (err) {
     const duplicate = err.code === "23505";
