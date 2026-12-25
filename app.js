@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.0?bundle";
 
-const SUPABASE_URL = "https://api.chowseek.com";
+const SUPABASE_URL = "https://api.chowseek.com/api/v1";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_nWKfjnHjSSW6-Jj_zX8ADd_NFoOf6Zt";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
