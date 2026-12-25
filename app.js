@@ -132,7 +132,7 @@ async function loadPortal() {
       .order("created_at", { ascending: false }),
     supabase
       .from("chowseek_trial_redemptions")
-      .select("id,offer_id,email,trial_started_at,trial_ends_at,created_at")
+      .select("id,offer_id,email,trial_started_at,trial_ends_at,revoked_at,created_at")
       .order("trial_started_at", { ascending: false }),
   ]);
   if (offersResult.error) throw offersResult.error;
@@ -145,10 +145,11 @@ async function loadPortal() {
 function renderPortal() {
   const now = Date.now();
   const redemptionCounts = new Map();
+  const isRedemptionActive = (row) => !row.revoked_at && new Date(row.trial_ends_at).getTime() > now;
   for (const row of currentRedemptions) {
     const entry = redemptionCounts.get(row.offer_id) ?? { total: 0, active: 0 };
     entry.total += 1;
-    if (new Date(row.trial_ends_at).getTime() > now) entry.active += 1;
+    if (isRedemptionActive(row)) entry.active += 1;
     redemptionCounts.set(row.offer_id, entry);
   }
 
@@ -156,7 +157,7 @@ function renderPortal() {
     const counts = redemptionCounts.get(offer.id) ?? { total: 0, active: 0 };
     return offerStatus(offer, counts.total)[0] === "Active";
   }).length;
-  const activeTrials = currentRedemptions.filter((row) => new Date(row.trial_ends_at).getTime() > now).length;
+  const activeTrials = currentRedemptions.filter(isRedemptionActive).length;
   $("stat-active-offers").textContent = activeOffers;
   $("stat-active-trials").textContent = activeTrials;
   $("stat-redemptions").textContent = currentRedemptions.length;
@@ -190,11 +191,16 @@ function renderPortal() {
   $("redemptions-empty").classList.toggle("hidden", currentRedemptions.length !== 0);
   $("redemptions-table").classList.toggle("hidden", currentRedemptions.length === 0);
   $("redemptions-body").innerHTML = currentRedemptions.map((row) => {
-    const active = new Date(row.trial_ends_at).getTime() > now;
+    const revoked = Boolean(row.revoked_at);
+    const active = !revoked && new Date(row.trial_ends_at).getTime() > now;
     const offer = offersById.get(row.offer_id);
     const orgLabel = offer ? offer.organization_name : "Unknown offer";
     const betaTag = offer?.is_beta_tester ? ` <span class="badge active">Beta tester</span>` : "";
-    return `<tr><td>${html(row.email)}</td><td>${html(orgLabel)}${betaTag}</td><td>${html(formatDate(row.trial_started_at))}</td><td>${html(formatDate(row.trial_ends_at))}</td><td><span class="badge ${active ? "active" : "expired"}">${active ? "Active" : "Ended"}</span></td></tr>`;
+    const statusLabel = revoked ? "Revoked" : active ? "Active" : "Ended";
+    const actionHtml = active
+      ? `<button class="danger revoke-redemption" type="button" data-id="${html(row.id)}" data-email="${html(row.email)}">Revoke</button>`
+      : "—";
+    return `<tr><td>${html(row.email)}</td><td>${html(orgLabel)}${betaTag}</td><td>${html(formatDate(row.trial_started_at))}</td><td>${html(formatDate(row.trial_ends_at))}</td><td><span class="badge ${active ? "active" : "expired"}">${statusLabel}</span></td><td>${actionHtml}</td></tr>`;
   }).join("");
 }
 
@@ -365,6 +371,25 @@ $("offers-list").addEventListener("click", async (event) => {
     await loadPortal();
   } catch (err) {
     setNotice(err.message || "Could not update approval.", true);
+    await loadPortal();
+  }
+});
+
+$("redemptions-body").addEventListener("click", async (event) => {
+  const revoke = event.target.closest(".revoke-redemption");
+  if (!revoke) return;
+  const id = revoke.dataset.id;
+  const email = revoke.dataset.email || "this account";
+  if (!window.confirm(`Revoke the active trial for ${email} immediately?`)) return;
+  setNotice("");
+  revoke.disabled = true;
+  try {
+    const { data, error } = await supabase.rpc("revoke_chowseek_trial_redemption", { p_redemption_id: id });
+    if (error) throw error;
+    setNotice(data ? `Trial revoked for ${email}.` : `Trial for ${email} was already revoked.`);
+    await loadPortal();
+  } catch (err) {
+    setNotice(err.message || "Could not revoke trial.", true);
     await loadPortal();
   }
 });
