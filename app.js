@@ -301,8 +301,37 @@ $("offer-form").addEventListener("submit", async (event) => {
       max_redemptions: maxRedemptions,
       notes: $("notes").value.trim() || null,
     };
-    const { error } = await supabase.from("chowseek_trial_offers").insert(payload);
+    const { data: inserted, error } = await supabase
+      .from("chowseek_trial_offers")
+      .insert(payload)
+      .select("id")
+      .single();
     if (error) throw error;
+    let inviteStatus = "";
+    if (payload.match_type === "exact_email" && payload.active) {
+      try {
+        const { data: inviteData, error: inviteError } = await supabase.functions.invoke(
+          "send-trial-invite",
+          {
+            body: {
+              offer_id: inserted?.id ?? null,
+              email: payload.match_value,
+              is_beta_tester: payload.is_beta_tester,
+              duration: payload.duration,
+            },
+          },
+        );
+        if (inviteError || !inviteData?.sent) {
+          inviteStatus = " (Approval saved, but the invite email could not be sent.)";
+        } else {
+          inviteStatus = payload.is_beta_tester
+            ? ` Beta test invite email sent to ${payload.match_value}.`
+            : ` Invite email sent to ${payload.match_value}.`;
+        }
+      } catch {
+        inviteStatus = " (Approval saved, but the invite email could not be sent.)";
+      }
+    }
     $("offer-form").reset();
     $("match-type").value = "exact_email";
     $("duration").value = "1_month";
@@ -314,7 +343,7 @@ $("offer-form").addEventListener("submit", async (event) => {
     $("valid-from").value = localDateTimeInput();
     $("match-type").dispatchEvent(new Event("change"));
     const durationText = duration === "1_week" ? "one week" : "one month";
-    setNotice(`Approval created. Matching verified accounts will receive ${durationText} when they next sign in/use Chowseek.`);
+    setNotice(`Approval created. Matching verified accounts will receive ${durationText} when they next sign in/use Chowseek.${inviteStatus}`);
     await loadPortal();
   } catch (err) {
     const duplicate = err.code === "23505";
