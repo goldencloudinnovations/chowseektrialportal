@@ -167,7 +167,11 @@ function renderPortal() {
     const counts = redemptionCounts.get(offer.id) ?? { total: 0, active: 0 };
     const [status, statusClass] = offerStatus(offer, counts.total);
     const matcher = offer.match_type === "domain" ? `@${offer.match_value}` : offer.match_value;
-    const durationLabel = offer.duration === "1_week" ? "1 week" : "1 month";
+    const durationLabel = offer.duration === "1_week"
+      ? "1 week"
+      : offer.duration === "2_weeks"
+      ? "2 weeks"
+      : "1 month";
     const betaBadge = offer.is_beta_tester ? `<span class="badge active">Beta tester</span>` : "";
     const limitLabel = offer.max_redemptions === null || offer.max_redemptions === undefined
       ? "Unlimited"
@@ -288,7 +292,10 @@ $("offer-form").addEventListener("submit", async (event) => {
       }
       maxRedemptions = parsed;
     }
-    const duration = $("duration").value === "1_week" ? "1_week" : "1_month";
+    const rawDuration = $("duration").value;
+    const duration = rawDuration === "1_week" || rawDuration === "2_weeks"
+      ? rawDuration
+      : "1_month";
     const payload = {
       organization_name: $("organization-name").value.trim(),
       match_type: $("match-type").value,
@@ -342,7 +349,11 @@ $("offer-form").addEventListener("submit", async (event) => {
     syncRedemptionLimitInput();
     $("valid-from").value = localDateTimeInput();
     $("match-type").dispatchEvent(new Event("change"));
-    const durationText = duration === "1_week" ? "one week" : "one month";
+    const durationText = duration === "1_week"
+      ? "one week"
+      : duration === "2_weeks"
+      ? "two weeks"
+      : "one month";
     setNotice(`Approval created. Matching verified accounts will receive ${durationText} when they next sign in/use Chowseek.${inviteStatus}`);
     await loadPortal();
   } catch (err) {
